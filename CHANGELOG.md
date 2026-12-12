@@ -1,5 +1,18 @@
 # Changelog
 
+## v16.7.0 (Dec 12, 2026) — round 7: seeded recall n=40 + BolaProof clearance
+
+- Seeded-recall generator with pre-registered operators (40 plants,
+  10 safe controls): 32/40 surfaced, misses only in the two
+  expected-miss auth idioms (validate, ensureSession), controls
+  0/10 false candidates. Synthetic seeded recall, not real-world.
+- BolaProof rename clearance: npm/PyPI free, domains NXDOMAIN,
+  no exact trademark/product hit; dry-run rename script (230
+  files). Rename itself pending hackathon-entry check.
+- Juice Shop pre-registration + prep: v20.5.0 clone OK, static
+  253 endpoints / 1 candidate; authenticated run next.
+- Outreach prep for indie Express devs (honest claims, pay probe).
+
 ## v16.6.0 (Dec 12, 2026) — round 6: state-verified write-class BOLA
 
 - Write-class confirmation (`confirm_write_idor`): status codes never
