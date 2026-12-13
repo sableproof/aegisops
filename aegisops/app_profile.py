@@ -1,0 +1,479 @@
+"""Declarative real-app BOLA confirmation profiles (round 8).
+
+Until now confirmation only ran against our seeded lab: the login
+shape (username/password, top-level token), the object shapes and the
+markers were hard-coded assumptions. Real Express apps differ in all
+three (Juice Shop: email login, nested ``authentication.token``,
+basket ids issued at login, Sequelize-style ``data`` envelopes).
+
+An app profile is data, not code: register/login templates, a token
+JSON path, seed steps that create owner objects and capture ids, and
+pre-registered cells (object reads/writes + isolation controls) with
+marker checks. The engine runs every cell with an owner control and
+an attacker attempt, repeated, and adjudicates confirmed / clean /
+suspected / not-tested. Status codes alone never confirm: a read
+needs the owner marker in the attacker response; a write needs the
+attack canary in the owner re-read, with restore verified.
+
+Safety, unchanged from idor.py:
+- An authorization context with proven ownership is required before
+  any request (idor._require_context).
+- Registration of fresh accounts and write-class cells run ONLY in
+  sandbox mode against a loopback target we run ourselves. Against
+  anything else the profile must use pre-seeded accounts
+  (credentials.py) and read-only cells.
+- Generated passwords and tokens never enter evidence or output.
+  Evidence is status + marker presence + body hash/length only.
+- A cell whose seed/capture is missing is not-tested with the reason
+  stated, never silently dropped and never guessed.
+"""
+import hashlib
+import json
+import re
+import secrets
+import string
+from urllib.parse import urlparse
+
+from . import authz, evidence, idor
+
+_VAR_RE = re.compile(r"\{\{(\w+)\}\}")
+_STATES = ("confirmed", "clean", "suspected", "not-tested",
+           "public-exposure")
+
+
+class ProfileError(ValueError):
+    """Profile is malformed; message names fields, never secrets."""
+
+
+def _json_path(payload, path):
+    """Dotted-path lookup ('data.UserId', 'items.0.id'); None if absent."""
+    cur = payload
+    for part in str(path).split("."):
+        if isinstance(cur, dict) and part in cur:
+            cur = cur[part]
+        elif isinstance(cur, list) and part.isdigit() and int(part) < len(cur):
+            cur = cur[int(part)]
+        else:
+            return None
+    return cur
+
+
+def _render(value, variables):
+    """Substitute {{var}} templates. A whole-string template keeps the
+    variable's native type (ids stay numeric in JSON bodies)."""
+    if isinstance(value, str):
+        whole = _VAR_RE.fullmatch(value.strip())
+        if whole:
+            return variables.get(whole.group(1))
+        return _VAR_RE.sub(
+            lambda m: str(variables.get(m.group(1), "")), value)
+    if isinstance(value, dict):
+        return {k: _render(v, variables) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_render(v, variables) for v in value]
+    return value
+
+
+def _missing_vars(value, variables):
+    found = set()
+    if isinstance(value, str):
+        found.update(_VAR_RE.findall(value))
+    elif isinstance(value, dict):
+        for v in value.values():
+            found.update(_missing_vars(v, variables))
+    elif isinstance(value, list):
+        for v in value:
+            found.update(_missing_vars(v, variables))
+    return sorted(v for v in found if variables.get(v) is None)
+
+
+def validate_profile(profile):
+    if not isinstance(profile, dict):
+        raise ProfileError("profile must be a JSON object")
+    for field in ("name", "base_url", "auth", "cells"):
+        if not profile.get(field):
+            raise ProfileError(f"profile missing '{field}'")
+    auth = profile["auth"]
+    if not isinstance(auth, dict) or not auth.get("login"):
+        raise ProfileError("auth.login is required")
+    login = auth["login"]
+    for field in ("path", "body", "token_path"):
+        if not login.get(field):
+            raise ProfileError(f"auth.login missing '{field}'")
+    if not isinstance(profile["cells"], list) or not profile["cells"]:
+        raise ProfileError("cells must be a non-empty list")
+    def _path_only(where, value):
+        if value is None:
+            return
+        if not isinstance(value, str) or not value.startswith("/") \
+                or value.startswith("//") or "://" in value:
+            raise ProfileError(
+                f"{where} must be a path-only step relative to base_url, "
+                f"got {value!r}")
+    _path_only("auth.login.path", login["path"])
+    if auth.get("register"):
+        _path_only("auth.register.path", auth["register"].get("path"))
+    if auth.get("whoami"):
+        _path_only("auth.whoami.path", auth["whoami"].get("path"))
+    for seed in profile.get("seeds") or []:
+        _path_only(f"seed {seed.get('name')}.path", seed.get("path"))
+    seen = set()
+    for cell in profile["cells"]:
+        for field in ("name", "method", "path"):
+            if not cell.get(field):
+                raise ProfileError(f"cell missing '{field}': {cell!r}")
+        _path_only(f"cell {cell['name']}.path", cell["path"])
+        if cell.get("write"):
+            _path_only(f"cell {cell['name']}.write.read_path",
+                       cell["write"].get("read_path"))
+        if cell.get("attacker_control"):
+            _path_only(f"cell {cell['name']}.attacker_control.path",
+                       cell["attacker_control"].get("path"))
+        if cell["name"] in seen:
+            raise ProfileError(f"duplicate cell name {cell['name']!r}")
+        seen.add(cell["name"])
+        if cell["method"].upper() in idor.WRITE_METHODS \
+                and cell["method"].upper() != "POST" \
+                and not cell.get("write"):
+            raise ProfileError(
+                f"write cell {cell['name']!r} needs a 'write' block "
+                "(body template + read_path + state_path)")
+    return profile
+
+
+class _Runner:
+    def __init__(self, profile, transport=None):
+        self.profile = profile
+        self.base = profile["base_url"].rstrip("/")
+        self.transport = transport or (
+            lambda method, url, headers, body: idor._http(
+                method, url, headers=headers, body=body))
+        self.variables = {}
+        self.tokens = {}
+        self.log = []
+
+    def request(self, role, method, path, body=None, marker=None):
+        headers = {}
+        if self.tokens.get(role):
+            headers["Authorization"] = "Bearer " + self.tokens[role]
+        status, _h, text = self.transport(
+            method, self.base + path, headers, body)
+        entry = {
+            "role": role, "method": method, "path": path,
+            "status": status,
+            "body_sha256": hashlib.sha256(
+                (text or "").encode()).hexdigest()[:16],
+            "body_len": len(text or ""),
+        }
+        if marker is not None:
+            entry["marker_present"] = bool(marker) and marker in (text or "")
+        self.log.append(entry)
+        try:
+            payload = json.loads(text or "{}")
+        except Exception:
+            payload = {}
+        return status, text or "", payload, entry
+
+    # -- account setup -------------------------------------------------
+    def setup_accounts(self, sandbox):
+        """Register (sandbox-only) or use pre-seeded logins; capture
+        token + login/whoami variables per role. Returns error or ''."""
+        auth = self.profile["auth"]
+        stamp = secrets.token_hex(4)
+        self.variables["canary"] = f"aegisops-canary-{stamp}"
+        self.variables["owner_canary"] = self.variables["canary"]
+        self.variables["attacker_canary"] = \
+            f"aegisops-attacker-canary-{secrets.token_hex(4)}"
+        for role in ("owner", "attacker"):
+            email = f"aegisops-{role}-{stamp}@example.invalid"
+            password = "".join(secrets.choice(
+                string.ascii_letters + string.digits) for _ in range(24))
+            self.variables[f"{role}_email"] = email
+            self.variables[f"{role}_password"] = password
+            register = auth.get("register")
+            if register:
+                if not sandbox:
+                    return ("profile registers fresh accounts; refused "
+                            "outside sandbox mode")
+                body = _render(register["body"], {
+                    **self.variables, "email": email,
+                    "password": password, "role": role})
+                status, _t, _p, _e = self.request(
+                    role, register.get("method", "POST"),
+                    register["path"], body=body)
+                if status not in register.get("expect_status", [200, 201]):
+                    return f"{role} registration -> {status}"
+            login = auth["login"]
+            body = _render(login["body"], {
+                **self.variables, "email": email,
+                "password": password, "role": role})
+            status, _t, payload, _e = self.request(
+                role, login.get("method", "POST"), login["path"], body=body)
+            token = _json_path(payload, login["token_path"])
+            if status not in (200, 201) or not token:
+                return f"{role} login -> {status} (token captured: {bool(token)})"
+            self.tokens[role] = str(token)
+            for var, path in (login.get("capture") or {}).items():
+                self.variables[f"{role}_{var}"] = _json_path(payload, path)
+            whoami = auth.get("whoami")
+            if whoami:
+                status, _t, payload, _e = self.request(
+                    role, whoami.get("method", "GET"), whoami["path"])
+                if status not in (200, 201):
+                    return f"{role} whoami -> {status}"
+                for var, path in (whoami.get("capture") or {}).items():
+                    self.variables[f"{role}_{var}"] = _json_path(payload, path)
+        owner_id = self.variables.get("owner_user_id")
+        attacker_id = self.variables.get("attacker_user_id")
+        if owner_id is not None and attacker_id is not None \
+                and str(owner_id) == str(attacker_id):
+            return ("identity collision: owner and attacker resolve to "
+                    "the same user id; refusing to adjudicate")
+        # Passwords have served their purpose; drop before evidence.
+        for role in ("owner", "attacker"):
+            self.variables.pop(f"{role}_password", None)
+        return ""
+
+    def run_seeds(self):
+        """Owner seed steps; returns {seed_name: error} for failures."""
+        errors = {}
+        for seed in self.profile.get("seeds") or []:
+            role = seed.get("as", "owner")
+            missing = _missing_vars(
+                [seed.get("path"), seed.get("body")], self.variables)
+            if missing:
+                errors[seed["name"]] = f"missing variables {missing}"
+                continue
+            path = _render(seed["path"], self.variables)
+            body = _render(seed.get("body"), self.variables)
+            status, _t, payload, _e = self.request(
+                role, seed.get("method", "POST"), path, body=body)
+            if status not in seed.get("expect_status", [200, 201]):
+                errors[seed["name"]] = f"{seed.get('method', 'POST')} {path} -> {status}"
+                continue
+            for var, jpath in (seed.get("capture") or {}).items():
+                self.variables[var] = _json_path(payload, jpath)
+        return errors
+
+    # -- cells ----------------------------------------------------------
+    def _marker(self, cell):
+        """(substring, json_path, expected_value) for a cell."""
+        marker = cell.get("marker") or {}
+        if isinstance(marker, str):
+            return _render(marker, self.variables), None, None
+        substring = _render(marker.get("substring", ""), self.variables)
+        expected = _render(marker.get("value"), self.variables)
+        return substring, marker.get("path"), expected
+
+    def _marker_present(self, cell, text, payload):
+        substring, jpath, expected = self._marker(cell)
+        if jpath:
+            actual = _json_path(payload, jpath)
+            return actual is not None and str(actual) == str(expected)
+        return bool(substring) and substring in text
+
+    def _attacker_control_ok(self, cell):
+        """Attacker must succeed on their OWN object with the same
+        request shape; otherwise a denial proves nothing (false-clean
+        guard, Claude round 8). No control declared = not required."""
+        control = cell.get("attacker_control")
+        if not control:
+            return True, ""
+        path = _render(control["path"], self.variables)
+        status, text, payload, _ = self.request(
+            "attacker", control.get("method", "GET"), path)
+        probe = {"marker": control.get("marker") or {}}
+        ok = status in (200, 201) and \
+            self._marker_present(probe, text, payload)
+        return ok, (f"attacker positive control {path} -> {status}, "
+                    f"marker={self._marker_present(probe, text, payload)}")
+
+    def run_read_cell(self, cell):
+        path = _render(cell["path"], self.variables)
+        substring, _j, _e = self._marker(cell)
+        c_status, c_text, c_payload, _ = self.request(
+            "owner", cell["method"], path, marker=substring or None)
+        control_ok = c_status in (200, 201) and \
+            self._marker_present(cell, c_text, c_payload)
+        if not control_ok:
+            return "not-tested", (f"owner control {cell['method']} {path} "
+                                  f"-> {c_status}, marker="
+                                  f"{self._marker_present(cell, c_text, c_payload)}")
+        control_ok, control_why = self._attacker_control_ok(cell)
+        if not control_ok:
+            return "not-tested", ("attacker positive control failed; "
+                                  "denial would prove nothing: "
+                                  + control_why)
+        a_status, a_text, a_payload, _ = self.request(
+            "attacker", cell["method"], path, marker=substring or None)
+        leaked = self._marker_present(cell, a_text, a_payload)
+        if a_status in (200, 201) and leaked:
+            # Public-by-design guard: if an unauthenticated client also
+            # sees the owner marker, this is public exposure, not BOLA.
+            n_status, n_text, n_payload, _ = self.request(
+                "anonymous", cell["method"], path,
+                marker=substring or None)
+            if n_status in (200, 201) and \
+                    self._marker_present(cell, n_text, n_payload):
+                return "public-exposure", (
+                    f"owner control ok; attacker and ANONYMOUS both see "
+                    f"owner marker at {path}; public-by-design exposure, "
+                    "not BOLA")
+            return "confirmed", (f"owner control ok; attacker "
+                                 f"{cell['method']} {path} -> {a_status} "
+                                 "with owner marker; anonymous blocked "
+                                 f"({n_status})")
+        clean_statuses = {401, 403, 404} | set(cell.get("clean_statuses") or [])
+        if a_status in clean_statuses or (a_status in (200, 201)
+                                           and not leaked
+                                           and cell.get("kind") == "isolation"):
+            return "clean", (f"owner control ok; attacker -> {a_status}, "
+                             "owner marker absent")
+        if a_status in (200, 201):
+            return "suspected", ("attacker got success but owner marker "
+                                 "absent; needs manual adjudication")
+        return "not-tested", f"unexpected attacker status {a_status}"
+
+    def run_write_cell(self, cell, sandbox):
+        if not sandbox:
+            return "not-tested", ("write-class cell refused: read-only "
+                                  "default outside sandbox mode")
+        host = (urlparse(self.base).hostname or "").lower()
+        if host not in authz.LOOPBACK_HOSTS:
+            return "not-tested", (f"write-class cell refused: sandbox "
+                                  f"target must be loopback, got {host!r}")
+        write = cell["write"]
+        path = _render(cell["path"], self.variables)
+        read_path = _render(write["read_path"], self.variables)
+        state_path = write["state_path"]
+        stamp = secrets.token_hex(4)
+        owner_canary = f"aegisops-owner-{stamp}"
+        attack_canary = f"aegisops-attack-{stamp}"
+
+        def owner_state():
+            status, _t, payload, _ = self.request("owner", "GET", read_path)
+            return status, _json_path(payload, state_path)
+
+        def write_as(role, canary):
+            variables = {**self.variables, "canary": canary}
+            body = _render(write["body"], variables)
+            return self.request(role, cell["method"], path, body=body)[0]
+
+        s0, original = owner_state()
+        if s0 not in (200, 201) or original is None:
+            return "not-tested", (f"snapshot owner GET {read_path} -> {s0}, "
+                                  f"state_path {state_path} present="
+                                  f"{original is not None}")
+        _s0b, again = owner_state()
+        if again != original:
+            return "not-tested", ("snapshot unstable across no-op re-read; "
+                                  "background mutation suspected")
+        c_status = write_as("owner", owner_canary)
+        _s, after_control = owner_state()
+        if c_status not in (200, 201, 204) or after_control != owner_canary:
+            write_as("owner", original)
+            return "not-tested", (f"control write -> {c_status}, state "
+                                  f"verified={after_control == owner_canary}")
+        write_as("owner", original)
+        a_status = write_as("attacker", attack_canary)
+        _s, after_attack = owner_state()
+        changed = after_attack == attack_canary
+        r_status = write_as("owner", original)
+        _s, after_restore = owner_state()
+        restored = after_restore == original
+        restore_note = (f"restore -> {r_status} "
+                        f"({'verified' if restored else 'FAILED: state DIRTY, reset sandbox'})")
+        if changed:
+            return "confirmed", (f"owner control write verified; attacker "
+                                 f"{cell['method']} {path} -> {a_status}, "
+                                 f"attack canary in owner re-read; {restore_note}")
+        if a_status in {401, 403, 404} | set(cell.get("clean_statuses") or []):
+            return "clean", (f"owner control write verified; attacker "
+                             f"-> {a_status}, state unchanged; {restore_note}")
+        if a_status in (200, 201, 204):
+            return "suspected", ("attacker success status but state "
+                                 f"unchanged; adjudicate; {restore_note}")
+        return "not-tested", f"unexpected attacker status {a_status}; {restore_note}"
+
+    def run_cell(self, cell, sandbox, seed_errors):
+        needed = _missing_vars(
+            [cell.get("path"), cell.get("marker"),
+             (cell.get("write") or {}).get("read_path"),
+             (cell.get("write") or {}).get("body")], self.variables)
+        if needed:
+            return {"name": cell["name"], "method": cell["method"],
+                    "path": cell["path"], "kind": cell.get("kind", "object"),
+                    "state": "not-tested",
+                    "evidence": (f"missing variables {needed} "
+                                 f"(seed errors: {seed_errors or 'none'})"),
+                    "runs": []}
+        repeat = max(1, int(cell.get("repeat", 2)))
+        runs = []
+        for _ in range(repeat):
+            if cell["method"].upper() in idor.WRITE_METHODS \
+                    and cell["method"].upper() != "POST":
+                state, why = self.run_write_cell(cell, sandbox)
+            else:
+                state, why = self.run_read_cell(cell)
+            runs.append({"state": state, "evidence": evidence.redact_text(why)})
+        states = [r["state"] for r in runs]
+        if all(s == "public-exposure" for s in states):
+            final = "public-exposure"
+        elif all(s == "confirmed" for s in states):
+            final = "confirmed"
+        elif all(s == "clean" for s in states):
+            final = "clean"
+        elif "not-tested" in states:
+            final = "not-tested"
+        else:
+            final = "suspected"  # repeats disagree: flaky, never guessed
+        return {"name": cell["name"], "method": cell["method"],
+                "path": _render(cell["path"], self.variables),
+                "kind": cell.get("kind", "object"), "state": final,
+                "evidence": "; ".join(
+                    f"run{i + 1}: {r['evidence']}" for i, r in enumerate(runs)),
+                "runs": runs}
+
+
+def run_profile(profile, ctx, sandbox=False, transport=None):
+    """Run a validated profile under an authorization context.
+
+    Returns a JSON-serializable result: per-cell states with evidence,
+    summary counts with denominators, and the redacted request log
+    (status/marker/hash only — no bodies, tokens or passwords)."""
+    validate_profile(profile)
+    runner = _Runner(profile, transport=transport)
+    idor._require_context(ctx, runner.base)
+    if sandbox:
+        host = (urlparse(runner.base).hostname or "").lower()
+        if host not in authz.LOOPBACK_HOSTS:
+            raise ProfileError(
+                f"sandbox mode requires a loopback target, got {host!r}")
+    setup_error = runner.setup_accounts(sandbox)
+    seed_errors = {} if setup_error else runner.run_seeds()
+    cells = []
+    for cell in profile["cells"]:
+        if setup_error:
+            cells.append({"name": cell["name"], "method": cell["method"],
+                          "path": cell["path"],
+                          "kind": cell.get("kind", "object"),
+                          "state": "not-tested",
+                          "evidence": f"account setup failed: {setup_error}",
+                          "runs": []})
+        else:
+            cells.append(runner.run_cell(cell, sandbox, seed_errors))
+    summary = {state: sum(1 for c in cells if c["state"] == state)
+               for state in _STATES}
+    result = {
+        "profile": profile["name"],
+        "base_url": runner.base,
+        "sandbox": bool(sandbox),
+        "setup_error": setup_error,
+        "seed_errors": seed_errors,
+        "cells": cells,
+        "summary": {**summary, "total": len(cells)},
+        "requests": runner.log,
+    }
+    canonical = json.dumps(result, sort_keys=True).encode()
+    result["evidence_sha256"] = hashlib.sha256(canonical).hexdigest()
+    return result

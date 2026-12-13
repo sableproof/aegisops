@@ -1,0 +1,260 @@
+{
+  "auth": {
+    "login": {
+      "body": {
+        "email": "{{email}}",
+        "password": "{{password}}"
+      },
+      "capture": {
+        "basket_id": "authentication.bid"
+      },
+      "path": "/rest/user/login",
+      "token_path": "authentication.token"
+    },
+    "register": {
+      "body": {
+        "email": "{{email}}",
+        "password": "{{password}}",
+        "passwordRepeat": "{{password}}",
+        "securityAnswer": "aegisops-benchmark",
+        "securityQuestion": {
+          "id": 1
+        }
+      },
+      "path": "/api/Users"
+    },
+    "whoami": {
+      "capture": {
+        "user_id": "user.id"
+      },
+      "path": "/rest/user/whoami"
+    }
+  },
+  "base_url": "http://127.0.0.1:3000",
+  "cells": [
+    {
+      "marker": {
+        "path": "data.UserId",
+        "value": "{{owner_user_id}}"
+      },
+      "method": "GET",
+      "name": "basket-read",
+      "path": "/rest/basket/{{owner_basket_id}}",
+      "repeat": 2,
+      "attacker_control": {
+        "path": "/rest/basket/{{attacker_basket_id}}",
+        "marker": {
+          "path": "data.UserId",
+          "value": "{{attacker_user_id}}"
+        }
+      }
+    },
+    {
+      "marker": {
+        "substring": "{{canary}}"
+      },
+      "method": "GET",
+      "name": "address-read",
+      "path": "/api/Addresss/{{address_id}}",
+      "repeat": 2,
+      "clean_statuses": [
+        400
+      ],
+      "attacker_control": {
+        "path": "/api/Addresss/{{attacker_address_id}}",
+        "marker": {
+          "substring": "{{attacker_canary}}"
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "name": "address-write",
+      "path": "/api/Addresss/{{address_id}}",
+      "repeat": 2,
+      "write": {
+        "body": {
+          "city": "Cairo",
+          "country": "Egypt",
+          "fullName": "{{canary}}",
+          "mobileNum": 1000000000,
+          "state": "Cairo",
+          "streetAddress": "1 Benchmark Street",
+          "zipCode": "11511"
+        },
+        "read_path": "/api/Addresss/{{address_id}}",
+        "state_path": "data.fullName"
+      }
+    },
+    {
+      "name": "complaint-list",
+      "method": "GET",
+      "path": "/api/Complaints",
+      "marker": {
+        "substring": "{{canary}}"
+      },
+      "repeat": 2,
+      "attacker_control": {
+        "path": "/api/Complaints",
+        "marker": {
+          "substring": "{{attacker_canary}}"
+        }
+      }
+    },
+    {
+      "marker": {
+        "path": "data.0.AddressId",
+        "value": "{{address_id}}"
+      },
+      "method": "GET",
+      "name": "recycle-read",
+      "path": "/api/Recycles/{{recycle_id}}",
+      "repeat": 2,
+      "attacker_control": {
+        "path": "/api/Recycles/{{attacker_recycle_id}}",
+        "marker": {
+          "path": "data.0.AddressId",
+          "value": "{{attacker_address_id}}"
+        }
+      }
+    },
+    {
+      "kind": "isolation",
+      "marker": {
+        "substring": "13.37"
+      },
+      "method": "GET",
+      "name": "wallet-isolation",
+      "path": "/rest/wallet/balance",
+      "repeat": 2,
+      "attacker_control": {
+        "path": "/rest/wallet/balance",
+        "marker": {
+          "path": "data",
+          "value": 0
+        }
+      }
+    },
+    {
+      "kind": "isolation",
+      "marker": {
+        "substring": "{{canary}}"
+      },
+      "method": "GET",
+      "name": "order-history-isolation",
+      "path": "/rest/order-history",
+      "repeat": 2
+    }
+  ],
+  "name": "owasp-juice-shop-v20.5.0",
+  "seeds": [
+    {
+      "name": "address",
+      "method": "POST",
+      "path": "/api/Addresss",
+      "body": {
+        "country": "Egypt",
+        "fullName": "{{canary}}",
+        "mobileNum": 1000000000,
+        "zipCode": "11511",
+        "streetAddress": "1 Benchmark Street",
+        "city": "Cairo",
+        "state": "Cairo"
+      },
+      "capture": {
+        "address_id": "data.id"
+      }
+    },
+    {
+      "name": "complaint",
+      "method": "POST",
+      "path": "/api/Complaints",
+      "body": {
+        "message": "{{canary}}"
+      },
+      "capture": {
+        "complaint_id": "data.id"
+      }
+    },
+    {
+      "name": "recycle",
+      "method": "POST",
+      "path": "/api/Recycles",
+      "body": {
+        "quantity": 1,
+        "addressId": "{{address_id}}",
+        "isPickup": true
+      },
+      "capture": {
+        "recycle_id": "data.id"
+      }
+    },
+    {
+      "name": "card",
+      "method": "POST",
+      "path": "/api/Cards",
+      "body": {
+        "fullName": "Benchmark Owner",
+        "cardNum": 4111111111111111,
+        "expMonth": 12,
+        "expYear": 2099
+      },
+      "capture": {
+        "card_id": "data.id"
+      }
+    },
+    {
+      "name": "wallet-topup",
+      "method": "PUT",
+      "path": "/rest/wallet/balance",
+      "body": {
+        "balance": 13.37,
+        "paymentId": "{{card_id}}"
+      }
+    },
+    {
+      "name": "attacker-address",
+      "as": "attacker",
+      "method": "POST",
+      "path": "/api/Addresss",
+      "body": {
+        "country": "Egypt",
+        "fullName": "{{attacker_canary}}",
+        "mobileNum": 1000000000,
+        "zipCode": "11511",
+        "streetAddress": "2 Benchmark Street",
+        "city": "Cairo",
+        "state": "Cairo"
+      },
+      "capture": {
+        "attacker_address_id": "data.id"
+      }
+    },
+    {
+      "name": "attacker-complaint",
+      "as": "attacker",
+      "method": "POST",
+      "path": "/api/Complaints",
+      "body": {
+        "message": "{{attacker_canary}}"
+      },
+      "capture": {
+        "attacker_complaint_id": "data.id"
+      }
+    },
+    {
+      "name": "attacker-recycle",
+      "as": "attacker",
+      "method": "POST",
+      "path": "/api/Recycles",
+      "body": {
+        "quantity": 1,
+        "addressId": "{{attacker_address_id}}",
+        "isPickup": true
+      },
+      "capture": {
+        "attacker_recycle_id": "data.id"
+      }
+    }
+  ]
+}

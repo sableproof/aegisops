@@ -863,6 +863,30 @@ def main(argv=None):
             return 2
         from .verify import run_verify
         return 0 if run_verify()["ok"] else 1
+    if argv[:1] == ["profile"]:
+        # Declarative real-app BOLA confirmation (app_profile.py).
+        # CLI form is loopback-sandbox only: registration + write
+        # cells never run against a non-loopback target from here.
+        if len(argv) != 3 or argv[2] != "--sandbox":
+            print("usage: aegisops profile <profile.json> --sandbox")
+            return 2
+        from . import app_profile, idor
+        try:
+            with open(argv[1], encoding="utf-8") as fh:
+                profile = json.load(fh)
+            ctx = idor.prove_ownership(
+                idor.ProjectLink(staging_url=profile["base_url"]),
+                allow_loopback_lab=True)
+            result = app_profile.run_profile(profile, ctx, sandbox=True)
+        except Exception as exc:
+            print(f"profile run refused/failed: {exc}")
+            return 2
+        for cell in result["cells"]:
+            print(f"[{cell['state']}] {cell['name']} "
+                  f"{cell['method']} {cell['path']}")
+        print("summary:", result["summary"])
+        print("evidence_sha256:", result["evidence_sha256"])
+        return 0
     if argv[:1] == ["static"]:
         if len(argv) not in (2, 3) or (len(argv) == 3
                                        and argv[2] != "--sarif"):

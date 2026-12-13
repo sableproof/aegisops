@@ -28,3 +28,6 @@ benchmarks/held-out/work/
 # Seeded-recall mutated copies + private drafts: never commit
 benchmarks/seeded-recall/work/
 benchmarks/seeded-recall/raw/
+
+# Juice Shop benchmark app copy + tarball: never commit
+benchmarks/juice-shop/work/
