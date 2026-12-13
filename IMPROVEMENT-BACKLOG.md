@@ -1,24 +1,29 @@
-# Improvement backlog (reordered Dec 12 product direction)
+# Improvement backlog (reordered Dec 13, Claude round 8)
 
 Done: Phase 1 IDOR/BOLA Express end-to-end + WebGoat gate; Claude-loop
-rounds 1-5 (SARIF-in verifier, credential config/bootstrap, zero-setup
-demo + reader blind spots, public-by-design suppression + held-out run,
-privileged-only role suppression + seeded recall + packaging);
-round 6 state-verified write-class BOLA (sandbox-only).
+rounds 1-7; round 8 declarative app-profile confirmation engine +
+sabotage suite + Juice Shop profile/expected verdicts committed
+pre-run (1c7fbfd). Seeded recall n=40 done — stop expanding it
+(Claude round 8); no new probes/classes before freeze.
 
 Next, biggest lever first:
-1. Juice Shop authed run (Claude round 6, 1-day hard cap): Express +
-   sqlite, two pre-registered accounts, read+write class, publish
-   whatever happens; if it does not boot/auth in a day, record and drop.
-   Confirmation rate on real apps still unmeasured (boot 1/10, 0 confirmed).
-2. Seeded recall at usable n (>=30 plants, >=10 repos not used for
-   tuning, by category with interval) — replaces quoting 3/4.
-3. Coverage report + mutation testing on detectors.
-4. Retry other blocked benchmarks (Juice Shop, NodeGoat, crAPI) locally vs
-   Nuclei/ZAP. DVWA needs ashly's explicit go-ahead (Dec 12) — do not
-   silently retry.
-5. Freeze Dec 19; SLAY final sync Dec 24, Zyrelyx Dec 30. Packaging
-   only after freeze.
+1. Juice Shop stock run (extract resume -> boot loopback ->
+   run_juice.py), publish counts vs EXPECTED.md, deviations logged.
+   Then three-build differential matrix: stock / basket-fixed fork /
+   deliberately-broken clean-cell fork, 7x3 table, fork patches
+   labelled test fixtures. Generated fix on Juice Shop only if
+   matrix green by Dec 16, basket cell only.
+2. Engine hardening leftovers: bystander third account for write
+   cells, fresh nonce per repeat for seeded markers, redirect-hop
+   re-check, profile authoring cost measured (lines/minutes) and
+   OpenAPI/route-map derivation feasibility stated honestly.
+3. README judge-path trim (Claude round 8): demote 50-real-sites
+   passive row, remove Phase 3/4 forward claims from judge path,
+   caveat Nuclei/WebGoat comparison. Rename decision Dec 14-15
+   atomic or defer past Dec 31 — ashly's call, do not drift.
+4. Coverage report + mutation testing on detectors (only if matrix
+   done; freeze Dec 19 wins).
+5. Freeze Dec 19; SLAY final sync Dec 24, Zyrelyx Dec 30.
 
 Hands-items (reported Dec 12, do not re-ask): PyPI trusted-publisher
 registration; workflow-scope token for release workflow.

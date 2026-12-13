@@ -1,5 +1,34 @@
 # Changelog
 
+## v16.8.0 (Dec 13, 2026) — round 8: app-profile confirmation engine
+
+- Declarative app profiles (`aegisops/app_profile.py`,
+  `aegisops profile <profile.json> --sandbox`): confirmation as data,
+  not code — register/login templates, token JSON path, whoami
+  capture, seed steps creating owner objects, pre-registered cells
+  repeated x2. Built for real Express apps whose auth/object shapes
+  differ from our seeded lab (Juice Shop: email login, nested
+  `authentication.token`, basket ids at login, `data` envelopes).
+- Claude round 8 hardening applied (verified in code first):
+  anonymous third client (marker visible unauthenticated =
+  public-exposure, not BOLA), attacker positive control (denial
+  without it = not-tested, never clean), identity-collision refusal,
+  hostile-profile path-only validation, sabotage tests (garbage
+  token / broken control / shared identity never read as clean).
+  Rejected: renaming `clean` (product-wide state vocabulary; docs
+  now state clean = not confirmed under these mutations, never
+  secure). Deferred to next round: three-build differential matrix
+  (stock / fixed fork / broken fork) after the stock run.
+- Juice Shop: profile (7 cells: basket, address read/write,
+  complaint list, recycle, wallet + order-history isolation) and
+  EXPECTED.md verdicts committed BEFORE first run (1c7fbfd);
+  packaged v20.5.0 release md5 verified against official asset.
+  Authenticated run still pending: VM file quota blocked extraction
+  at 9,933/17,995 files under parallel wave load — documented as a
+  blocker in benchmarks/juice-shop/RESULTS.md, not a result.
+  Confirmation rate on real apps remains unmeasured.
+- 18 new tests (weak/fixed fake real-shaped app + sabotage suite).
+
 ## v16.7.0 (Dec 12, 2026) — round 7: seeded recall n=40 + BolaProof clearance
 
 - Seeded-recall generator with pre-registered operators (40 plants,

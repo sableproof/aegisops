@@ -51,6 +51,7 @@ Safety/limits first: [docs/SAFETY.md](docs/SAFETY.md) ·
 git clone https://github.com/sableproof/aegisops && cd aegisops
 python3 -m aegisops demo                # zero-setup: seeded demo app we wrote, full IDOR loop in seconds (loopback only)
 python3 -m aegisops static <repo>       # static-only tier: candidates with reasons, not confirmed
+python3 -m aegisops profile <profile.json> --sandbox  # declarative BOLA confirmation vs a loopback app you run
 python3 demo/run_demo.py                 # full loop on loopback weak/fixed twins
 python3 -m aegisops.agent https://your-own-site --safe        # passive checks only
 python3 -m unittest discover tests       # test suite
@@ -98,6 +99,7 @@ Full methodology and raw hashes: [BENCHMARK.md](BENCHMARK.md),
 | Seeded recall (12 zero-candidate repos, Dec 12) | idiom auth names **0/4 surfaced before fix, 3/4 after** (dev set), canonical 4/4; ownership-removal plants 0/12 plantable. Seeded, not real-world recall. [benchmarks/seeded-recall/RESULTS.md](benchmarks/seeded-recall/RESULTS.md) |
 | Suppression re-audit (14 items, post-freeze) | **1/14 false negative found and rule fixed**: user-level role no longer demotes; only admin/internal-only does |
 | Real-repo boot measurement (10 repos, Dec 12) | booted 1/10, authenticated 0/10, 20 candidates, **0 confirmed** — confirmation rate on real apps still unmeasured. [benchmarks/real-repos/RESULTS.md](benchmarks/real-repos/RESULTS.md) |
+| Juice Shop authenticated BOLA (Dec 13) | **run pending**: 7-cell profile + expected verdicts committed before first run; packaged v20.5.0 md5 verified; extraction blocked by VM file quota (9,933/17,995 files). Not a result yet. [benchmarks/juice-shop/EXPECTED.md](benchmarks/juice-shop/EXPECTED.md) |
 | Weak apps (local, active; self-selected, not held out) | recall 85.5% (236/276), precision 99.6%, 8 intentionally vulnerable apps we did not build — misses ~1 in 7 seeded issues |
 | Demo estate | 67 findings with OSV data; 63 without (5 OSV advisories close by upgrading packages, shown open, never hidden) |
 

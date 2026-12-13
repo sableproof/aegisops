@@ -175,9 +175,7 @@ class AppProfileTests(unittest.TestCase):
         profile = json.loads(json.dumps(PROFILE))
         del profile["auth"]["register"]
         app = FakeApp(weak=True)
-        # Pre-register manually so login can succeed without register.
-        for role in ("owner", "attacker"):
-            pass
+        # No accounts exist on the fake app, so login must fail.
         result = app_profile.run_profile(
             profile, _ctx(), sandbox=False, transport=app)
         # No accounts exist -> setup fails honestly, nothing confirmed.
@@ -192,7 +190,6 @@ class AppProfileTests(unittest.TestCase):
     def test_sandbox_requires_loopback(self):
         profile = json.loads(json.dumps(PROFILE))
         profile["base_url"] = "https://example.com"
-        link = idor.ProjectLink(staging_url="https://example.com")
         ctx = idor.prove_ownership(
             idor.ProjectLink(staging_url=BASE), allow_loopback_lab=True)
         with self.assertRaises(Exception):
