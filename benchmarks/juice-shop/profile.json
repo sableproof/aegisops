@@ -28,7 +28,8 @@
         "user_id": "user.id"
       },
       "path": "/rest/user/whoami"
-    }
+    },
+    "cookie_name": "token"
   },
   "base_url": "http://127.0.0.1:3000",
   "cells": [
@@ -103,8 +104,8 @@
     },
     {
       "marker": {
-        "path": "data.0.AddressId",
-        "value": "{{address_id}}"
+        "path": "data.0.id",
+        "value": "{{recycle_id}}"
       },
       "method": "GET",
       "name": "recycle-read",
@@ -113,8 +114,8 @@
       "attacker_control": {
         "path": "/api/Recycles/{{attacker_recycle_id}}",
         "marker": {
-          "path": "data.0.AddressId",
-          "value": "{{attacker_address_id}}"
+          "path": "data.0.id",
+          "value": "{{attacker_recycle_id}}"
         }
       }
     },

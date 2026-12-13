@@ -1,0 +1,357 @@
+{
+  "base_url": "http://127.0.0.1:3100",
+  "cells": [
+    {
+      "evidence": "missing variables ['owner_user_id'] (seed errors: {'address': 'POST /api/Addresss -> 0', 'recycle': \"missing variables ['address_id']\"})",
+      "kind": "object",
+      "method": "GET",
+      "name": "basket-read",
+      "path": "/rest/basket/{{owner_basket_id}}",
+      "runs": [],
+      "state": "not-tested"
+    },
+    {
+      "evidence": "missing variables ['address_id'] (seed errors: {'address': 'POST /api/Addresss -> 0', 'recycle': \"missing variables ['address_id']\"})",
+      "kind": "object",
+      "method": "GET",
+      "name": "address-read",
+      "path": "/api/Addresss/{{address_id}}",
+      "runs": [],
+      "state": "not-tested"
+    },
+    {
+      "evidence": "missing variables ['address_id'] (seed errors: {'address': 'POST /api/Addresss -> 0', 'recycle': \"missing variables ['address_id']\"})",
+      "kind": "object",
+      "method": "PUT",
+      "name": "address-write",
+      "path": "/api/Addresss/{{address_id}}",
+      "runs": [],
+      "state": "not-tested"
+    },
+    {
+      "evidence": "run1: owner control ok; attacker GET /api/Complaints -> 200 with owner marker; anonymous blocked (401); run2: owner control ok; attacker GET /api/Complaints -> 200 with owner marker; anonymous blocked (401)",
+      "kind": "object",
+      "method": "GET",
+      "name": "complaint-list",
+      "path": "/api/Complaints",
+      "runs": [
+        {
+          "evidence": "owner control ok; attacker GET /api/Complaints -> 200 with owner marker; anonymous blocked (401)",
+          "state": "confirmed"
+        },
+        {
+          "evidence": "owner control ok; attacker GET /api/Complaints -> 200 with owner marker; anonymous blocked (401)",
+          "state": "confirmed"
+        }
+      ],
+      "state": "confirmed"
+    },
+    {
+      "evidence": "missing variables ['address_id', 'recycle_id'] (seed errors: {'address': 'POST /api/Addresss -> 0', 'recycle': \"missing variables ['address_id']\"})",
+      "kind": "object",
+      "method": "GET",
+      "name": "recycle-read",
+      "path": "/api/Recycles/{{recycle_id}}",
+      "runs": [],
+      "state": "not-tested"
+    },
+    {
+      "evidence": "run1: owner control ok; attacker -> 200, owner marker absent; run2: owner control ok; attacker -> 200, owner marker absent",
+      "kind": "isolation",
+      "method": "GET",
+      "name": "wallet-isolation",
+      "path": "/rest/wallet/balance",
+      "runs": [
+        {
+          "evidence": "owner control ok; attacker -> 200, owner marker absent",
+          "state": "clean"
+        },
+        {
+          "evidence": "owner control ok; attacker -> 200, owner marker absent",
+          "state": "clean"
+        }
+      ],
+      "state": "clean"
+    },
+    {
+      "evidence": "run1: owner control GET /rest/order-history -> 200, marker=False; run2: owner control GET /rest/order-history -> 200, marker=False",
+      "kind": "isolation",
+      "method": "GET",
+      "name": "order-history-isolation",
+      "path": "/rest/order-history",
+      "runs": [
+        {
+          "evidence": "owner control GET /rest/order-history -> 200, marker=False",
+          "state": "not-tested"
+        },
+        {
+          "evidence": "owner control GET /rest/order-history -> 200, marker=False",
+          "state": "not-tested"
+        }
+      ],
+      "state": "not-tested"
+    }
+  ],
+  "evidence_sha256": "e384f9b675ddbcfc900777ce42381de84287a83910c0de12371715c5e757eb21",
+  "profile": "owasp-juice-shop-v20.5.0",
+  "requests": [
+    {
+      "body_len": 330,
+      "body_sha256": "ef88de3c1e432999",
+      "method": "POST",
+      "path": "/api/Users",
+      "role": "owner",
+      "status": 201
+    },
+    {
+      "body_len": 845,
+      "body_sha256": "47ddc87092090f1e",
+      "method": "POST",
+      "path": "/rest/user/login",
+      "role": "owner",
+      "status": 200
+    },
+    {
+      "body_len": 11,
+      "body_sha256": "e436ef2b7de06788",
+      "method": "GET",
+      "path": "/rest/user/whoami",
+      "role": "owner",
+      "status": 200
+    },
+    {
+      "body_len": 333,
+      "body_sha256": "4f4e8d5234226a23",
+      "method": "POST",
+      "path": "/api/Users",
+      "role": "attacker",
+      "status": 201
+    },
+    {
+      "body_len": 852,
+      "body_sha256": "ed27c54594d20c6b",
+      "method": "POST",
+      "path": "/rest/user/login",
+      "role": "attacker",
+      "status": 200
+    },
+    {
+      "body_len": 11,
+      "body_sha256": "e436ef2b7de06788",
+      "method": "GET",
+      "path": "/rest/user/whoami",
+      "role": "attacker",
+      "status": 200
+    },
+    {
+      "body_len": 23,
+      "body_sha256": "3a63579d931b43bf",
+      "method": "POST",
+      "path": "/api/Addresss",
+      "role": "owner",
+      "status": 0
+    },
+    {
+      "body_len": 177,
+      "body_sha256": "74fa3fbbe13e06fb",
+      "method": "POST",
+      "path": "/api/Complaints",
+      "role": "owner",
+      "status": 201
+    },
+    {
+      "body_len": 211,
+      "body_sha256": "f8dce8d850869a6f",
+      "method": "POST",
+      "path": "/api/Cards",
+      "role": "owner",
+      "status": 201
+    },
+    {
+      "body_len": 33,
+      "body_sha256": "e889fcc74915d0df",
+      "method": "PUT",
+      "path": "/rest/wallet/balance",
+      "role": "owner",
+      "status": 200
+    },
+    {
+      "body_len": 300,
+      "body_sha256": "9fb268b513a66e05",
+      "method": "POST",
+      "path": "/api/Addresss",
+      "role": "attacker",
+      "status": 201
+    },
+    {
+      "body_len": 186,
+      "body_sha256": "9107dae175b8bfca",
+      "method": "POST",
+      "path": "/api/Complaints",
+      "role": "attacker",
+      "status": 201
+    },
+    {
+      "body_len": 187,
+      "body_sha256": "108d54f71a751c08",
+      "method": "POST",
+      "path": "/api/Recycles",
+      "role": "attacker",
+      "status": 201
+    },
+    {
+      "body_len": 528,
+      "body_sha256": "eb610696dbcfef09",
+      "marker_present": true,
+      "method": "GET",
+      "path": "/api/Complaints",
+      "role": "owner",
+      "status": 200
+    },
+    {
+      "body_len": 528,
+      "body_sha256": "eb610696dbcfef09",
+      "method": "GET",
+      "path": "/api/Complaints",
+      "role": "attacker",
+      "status": 200
+    },
+    {
+      "body_len": 528,
+      "body_sha256": "eb610696dbcfef09",
+      "marker_present": true,
+      "method": "GET",
+      "path": "/api/Complaints",
+      "role": "attacker",
+      "status": 200
+    },
+    {
+      "body_len": 972,
+      "body_sha256": "75f50e0265066064",
+      "marker_present": false,
+      "method": "GET",
+      "path": "/api/Complaints",
+      "role": "anonymous",
+      "status": 401
+    },
+    {
+      "body_len": 528,
+      "body_sha256": "eb610696dbcfef09",
+      "marker_present": true,
+      "method": "GET",
+      "path": "/api/Complaints",
+      "role": "owner",
+      "status": 200
+    },
+    {
+      "body_len": 528,
+      "body_sha256": "eb610696dbcfef09",
+      "method": "GET",
+      "path": "/api/Complaints",
+      "role": "attacker",
+      "status": 200
+    },
+    {
+      "body_len": 528,
+      "body_sha256": "eb610696dbcfef09",
+      "marker_present": true,
+      "method": "GET",
+      "path": "/api/Complaints",
+      "role": "attacker",
+      "status": 200
+    },
+    {
+      "body_len": 972,
+      "body_sha256": "75f50e0265066064",
+      "marker_present": false,
+      "method": "GET",
+      "path": "/api/Complaints",
+      "role": "anonymous",
+      "status": 401
+    },
+    {
+      "body_len": 33,
+      "body_sha256": "e889fcc74915d0df",
+      "marker_present": true,
+      "method": "GET",
+      "path": "/rest/wallet/balance",
+      "role": "owner",
+      "status": 200
+    },
+    {
+      "body_len": 29,
+      "body_sha256": "41f61e36617e1557",
+      "method": "GET",
+      "path": "/rest/wallet/balance",
+      "role": "attacker",
+      "status": 200
+    },
+    {
+      "body_len": 29,
+      "body_sha256": "41f61e36617e1557",
+      "marker_present": false,
+      "method": "GET",
+      "path": "/rest/wallet/balance",
+      "role": "attacker",
+      "status": 200
+    },
+    {
+      "body_len": 33,
+      "body_sha256": "e889fcc74915d0df",
+      "marker_present": true,
+      "method": "GET",
+      "path": "/rest/wallet/balance",
+      "role": "owner",
+      "status": 200
+    },
+    {
+      "body_len": 29,
+      "body_sha256": "41f61e36617e1557",
+      "method": "GET",
+      "path": "/rest/wallet/balance",
+      "role": "attacker",
+      "status": 200
+    },
+    {
+      "body_len": 29,
+      "body_sha256": "41f61e36617e1557",
+      "marker_present": false,
+      "method": "GET",
+      "path": "/rest/wallet/balance",
+      "role": "attacker",
+      "status": 200
+    },
+    {
+      "body_len": 30,
+      "body_sha256": "20bc1392a17b383b",
+      "marker_present": false,
+      "method": "GET",
+      "path": "/rest/order-history",
+      "role": "owner",
+      "status": 200
+    },
+    {
+      "body_len": 30,
+      "body_sha256": "20bc1392a17b383b",
+      "marker_present": false,
+      "method": "GET",
+      "path": "/rest/order-history",
+      "role": "owner",
+      "status": 200
+    }
+  ],
+  "sandbox": true,
+  "seed_errors": {
+    "address": "POST /api/Addresss -> 0",
+    "recycle": "missing variables ['address_id']"
+  },
+  "setup_error": "",
+  "summary": {
+    "clean": 1,
+    "confirmed": 1,
+    "not-tested": 5,
+    "public-exposure": 0,
+    "suspected": 0,
+    "total": 7
+  }
+}

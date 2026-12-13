@@ -33,3 +33,43 @@ top-up needs a card paymentId; order-history has no seeded order
 (checkout PDF side effects out of scope) so that cell is expected
 not-tested. Next: stock run, then three-build differential matrix
 (Claude round 8) with hand-applied fork patches labelled fixtures.
+
+## Authenticated run — DONE (13 Dec 2026, run 3 of 3)
+
+Losses first: 1 of 7 cells not-tested (order-history, no seeded
+order, as expected), 1 suspected (address-write: attacker PUT
+returned success but owner state unchanged, restore verified —
+needs manual adjudication, not claimed), 1 public-exposure
+(recycle-read: anonymous client also sees the object, so the
+engine classified it public-by-design exposure, not BOLA — the
+round-8 anonymous guard earning its keep).
+
+Counts (dev set, profile written after source inspection; counts
+not rates; excluded from weak-apps figures): **2 confirmed,
+1 public-exposure, 2 clean, 1 suspected, 1 not-tested, of 7**,
+each cell x2 with owner control + attacker positive control.
+Confirmed: basket-read (attacker read owner's basket, owner
+UserId marker, anonymous 401) and complaint-list (attacker list
+contained owner's canary complaint, anonymous 401). Clean:
+address-read (attacker 400) and wallet-isolation. Against
+EXPECTED.md: 5/7 exact, address-write inside the expected
+suspected-or-confirmed range, recycle-read better classified
+than expected. Evidence: evidence.json sha256
+d1d1742f73937382f9ef8160265820817a893352e4c7721a53895c86a4112858
+(70 requests, status/marker/hash only). This is the first
+confirmation on a real third-party app; confirmation rate on
+arbitrary real repos remains unmeasured (boot bottleneck stands).
+
+Deviations, both earlier runs kept (evidence-run1.json,
+evidence-run2.json): run 1 — address seed timed out under wave
+load (status 0, cascade not-tested) and whoami capture failed
+(Juice Shop whoami reads the `token` cookie, not the Bearer
+header; login sets no cookie, the frontend does). Engine gained
+per-role isolated cookie jar + profile `cookie_name` synthesis
+and 30s transport timeout. Run 2 — recycle marker wrong (POST
+ignores addressId, AddressId stays null); marker changed to the
+object id with attacker positive control on its own recycle.
+Expected verdicts were not changed after any run. Extraction
+completed by deleting frontend/src and node_modules *.map/*.md
+(runtime-irrelevant) to fit VM file quota; server booted
+loopback :3100, stopped after the run.

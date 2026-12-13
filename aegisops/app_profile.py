@@ -147,17 +147,21 @@ class _Runner:
         self.base = profile["base_url"].rstrip("/")
         self.transport = transport or (
             lambda method, url, headers, body: idor._http(
-                method, url, headers=headers, body=body))
+                method, url, headers=headers, body=body, timeout=30))
         self.variables = {}
         self.tokens = {}
+        self.cookies = {}  # per-role isolated jar, never shared
         self.log = []
 
     def request(self, role, method, path, body=None, marker=None):
         headers = {}
         if self.tokens.get(role):
             headers["Authorization"] = "Bearer " + self.tokens[role]
+        if self.cookies.get(role):
+            headers["Cookie"] = self.cookies[role]
         status, _h, text = self.transport(
             method, self.base + path, headers, body)
+        self._last_headers = _h or {}
         entry = {
             "role": role, "method": method, "path": path,
             "status": status,
@@ -213,6 +217,15 @@ class _Runner:
             if status not in (200, 201) or not token:
                 return f"{role} login -> {status} (token captured: {bool(token)})"
             self.tokens[role] = str(token)
+            raw_cookie = (self._last_headers.get("Set-Cookie")
+                          or self._last_headers.get("set-cookie") or "")
+            if raw_cookie:
+                self.cookies[role] = raw_cookie.split(";")[0]
+            elif auth.get("cookie_name"):
+                # Some apps (Juice Shop) set the session cookie in the
+                # frontend from the login token; whoami reads the
+                # cookie, not the Authorization header.
+                self.cookies[role] = f"{auth['cookie_name']}={token}"
             for var, path in (login.get("capture") or {}).items():
                 self.variables[f"{role}_{var}"] = _json_path(payload, path)
             whoami = auth.get("whoami")

@@ -32,6 +32,10 @@ LEDGER = [
     ("Seeded recall idiom auth names 3/4 after fix (n=4, dev set — "
      "not a rate)", "seeded, dev set", "artifact",
      "benchmarks/seeded-recall/RESULTS.md"),
+    ("Juice Shop BOLA: 2 confirmed, 1 public-exposure, 2 clean, "
+     "1 suspected, 1 not-tested of 7 cells x2",
+     "third-party app, dev set, counts not rates", "artifact",
+     "benchmarks/juice-shop/evidence.json"),
     ("Weak apps recall 85.5% (236/276), precision 99.6% "
      "(self-selected weak apps, not held out)",
      "self-selected weak apps", "artifact", "BENCHMARK.md"),

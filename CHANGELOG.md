@@ -23,11 +23,14 @@
   complaint list, recycle, wallet + order-history isolation) and
   EXPECTED.md verdicts committed BEFORE first run (1c7fbfd);
   packaged v20.5.0 release md5 verified against official asset.
-  Authenticated run still pending: VM file quota blocked extraction
-  at 9,933/17,995 files under parallel wave load — documented as a
-  blocker in benchmarks/juice-shop/RESULTS.md, not a result.
-  Confirmation rate on real apps remains unmeasured.
-- 18 new tests (weak/fixed fake real-shaped app + sabotage suite).
+  Authenticated run DONE same day (run 3 of 3, deviations logged
+  with both earlier runs kept): 2 confirmed (basket read, complaint
+  list), 1 public-exposure (recycle — anonymous guard caught it),
+  2 clean, 1 suspected (address write), 1 not-tested, of 7 cells
+  x2. First confirmation on a real third-party app; confirmation
+  rate on arbitrary real repos remains unmeasured.
+- 19 new tests (weak/fixed fake real-shaped app + sabotage suite +
+  per-role cookie jar).
 
 ## v16.7.0 (Dec 12, 2026) — round 7: seeded recall n=40 + BolaProof clearance
 

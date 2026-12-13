@@ -320,5 +320,30 @@ class SabotageTests(unittest.TestCase):
         self.assertEqual(result["summary"]["clean"], 0)
 
 
+class CookieJarTests(unittest.TestCase):
+    def test_whoami_cookie_carried_per_role(self):
+        app = FakeApp(weak=True)
+        seen = {}
+        def transport(method, url, headers, body):
+            status, h, text = app(method, url, headers, body)
+            if url.endswith("/rest/user/login"):
+                email = body["email"]
+                h = {"Set-Cookie": f"token=cookie-for-{email}; Path=/"}
+                return status, h, text
+            if url.endswith("/rest/user/whoami"):
+                seen[headers.get("Authorization", "")] = \
+                    headers.get("Cookie", "")
+            return status, h, text
+        result = app_profile.run_profile(
+            PROFILE, _ctx(), sandbox=True, transport=transport)
+        self.assertEqual(result["setup_error"], "")
+        cookies = set(seen.values())
+        self.assertEqual(len(cookies), 2)  # isolated per role
+        self.assertTrue(all(c.startswith("token=cookie-for-")
+                            for c in cookies))
+        blob = json.dumps(result)
+        self.assertNotIn("cookie-for-", blob)  # never in evidence
+
+
 if __name__ == "__main__":
     unittest.main()
