@@ -5,7 +5,9 @@ started (packaged release or npm start). Runs profile.json through
 aegisops.app_profile in sandbox mode and writes redacted evidence
 (status/marker/hash only) to evidence.json beside this file.
 
-Usage: python3 benchmarks/juice-shop/run_juice.py [port]
+Usage: python3 benchmarks/juice-shop/run_juice.py [port] [evidence-file]
+Evidence defaults to evidence.json; matrix legs pass evidence-fixed.json /
+evidence-broken.json so the stock leg is never overwritten.
 """
 import json
 import os
@@ -28,7 +30,7 @@ def main(argv=None):
         idor.ProjectLink(staging_url=profile["base_url"]),
         allow_loopback_lab=True)
     result = app_profile.run_profile(profile, ctx, sandbox=True)
-    out = os.path.join(HERE, "evidence.json")
+    out = os.path.join(HERE, argv[1] if len(argv) > 1 else "evidence.json")
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(result, fh, indent=2, sort_keys=True)
     for cell in result["cells"]:

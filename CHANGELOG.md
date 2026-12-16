@@ -1,5 +1,27 @@
 # Changelog
 
+## v16.9.0 (Dec 16, 2026) — agent orchestration layer (Dec 14 five-point plan, point 1)
+
+- `aegisops/orchestrator.py` + `python3 -m aegisops agent-demo [--json]`:
+  a planner (deterministic by default, optional model adapter) orders
+  deterministic tools — discover/confirm, generate fix, sandbox proof —
+  and explains each step from tool evidence only. Plan validation
+  rejects unknown tools, illegal order, and any verdict field smuggled
+  into a plan; rejected/crashed model plans fall back to the
+  deterministic plan with the rejection logged. Verdict source is
+  always the deterministic tool; success only when the 5-step proof
+  all-passes. No target parameter: seeded loopback demo app only.
+- MCP `run_agent_demo` tool (same no-target shape); README leads with
+  the pitch sentence; `docs/ARCHITECTURE.md` + `docs/DEMO-3MIN.md`.
+- Juice Shop three-build matrix: fixture patches for legs B/C written
+  and ready (`benchmarks/juice-shop/fixtures/`), `run_juice.py` takes
+  an evidence filename so B/C never overwrite stock evidence. Legs
+  B/C NOT RUN Dec 16: measured VM file-quota headroom ~6,400 files
+  vs ~10,011 for a lean tree; Mac unreachable. Matrix claims wait
+  for evidence-fixed/broken.json + `matrix.py --check`.
+- Tests: +12 orchestrator tests (plan validation, verdict-smuggling,
+  model fallback, explanation validator, end-to-end proof).
+
 ## v16.8.0 (Dec 13, 2026) — round 8: app-profile confirmation engine
 
 - Declarative app profiles (`aegisops/app_profile.py`,

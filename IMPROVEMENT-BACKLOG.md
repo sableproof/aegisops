@@ -7,12 +7,11 @@ pre-run (1c7fbfd). Seeded recall n=40 done — stop expanding it
 (Claude round 8); no new probes/classes before freeze.
 
 Next, biggest lever first:
-1. Juice Shop stock run (extract resume -> boot loopback ->
-   run_juice.py), publish counts vs EXPECTED.md, deviations logged.
-   Then three-build differential matrix: stock / basket-fixed fork /
-   deliberately-broken clean-cell fork, 7x3 table, fork patches
-   labelled test fixtures. Generated fix on Juice Shop only if
-   matrix green by Dec 16, basket cell only.
+1. Juice Shop three-build matrix legs B/C: stock DONE Dec 13;
+   fixture patches ready in benchmarks/juice-shop/fixtures/;
+   Dec 16 blocked by VM file quota (~6.4k headroom vs ~10k lean
+   tree) + Mac unreachable. Run on Mac / recovered quota, then
+   matrix.py --check. Generated fix on basket cell only if green.
 2. Engine hardening leftovers: bystander third account for write
    cells, fresh nonce per repeat for seeded markers, redirect-hop
    re-check, profile authoring cost measured (lines/minutes) and

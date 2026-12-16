@@ -32,6 +32,8 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"]}},
     {"name": "generate_fix", "description": "Stack-specific fix + dev ticket for one finding (by title substring).",
      "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"]}},
+    {"name": "run_agent_demo", "description": "Run the agent orchestration loop (plan -> investigate -> fix -> prove) against the seeded loopback demo app. No target argument: it cannot be pointed elsewhere. Verdicts come only from deterministic tools; the model-facing planner only orders tools and explains evidence.",
+     "inputSchema": {"type": "object", "properties": {}}},
     {"name": "retest", "description": "Re-probe a post-fix target and report resolved/still-open/new vs the last scan. Retesting a deep scan requires the authorization context to still be valid.",
      "inputSchema": {"type": "object", "properties": {"target": {"type": "string"},
          "ownership_token": {"type": "string"}, "authorization": {"type": "object"}},
@@ -127,6 +129,9 @@ def call_tool(state, name, args):
             return {"error": "finding not found"}
         return {"fix": stack_specific_fix(f, detect_stack(f)),
                 "ticket": write_ticket(f)}
+    if name == "run_agent_demo":
+        from .orchestrator import run_agent_demo
+        return run_agent_demo(out=lambda *_: None)
     if name == "retest":
         if not state.agent:
             return {"error": "no scan yet in this session"}

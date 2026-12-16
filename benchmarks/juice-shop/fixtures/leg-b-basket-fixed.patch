@@ -1,0 +1,14 @@
+# TEST FIXTURE (hand-applied, NOT an AegisOps-generated fix).
+# Leg B: ownership check on basket fetch-by-id.
+# Apply inside extracted tree: patch -p1 < leg-b-basket-fixed.patch
+--- a/build/routes/basket.js
++++ b/build/routes/basket.js
+@@
+             const id = req.params.id;
+             const basket = await basket_1.BasketModel.findOne({ where: { id }, include: [{ model: product_1.ProductModel, paranoid: false, as: 'Products' }] });
++            // AegisOps matrix fixture (leg B): per-object ownership check.
++            const fixtureUser = security.authenticatedUsers.from(req);
++            if (!fixtureUser || fixtureUser.bid != parseInt(id, 10)) { // eslint-disable-line eqeqeq
++                return res.status(403).json({ status: 'error', data: 'Forbidden.' });
++            }
+             /* jshint eqeqeq:false */

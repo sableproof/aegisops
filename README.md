@@ -1,9 +1,13 @@
 # AegisOps
 
-**AegisOps is an Express-first, sandbox-verified IDOR/BOLA loop: finding → PR → retest → proof.**
-End-to-end scope today is Express apps (code map → confirmation → root-cause
-fix → 5-step sandbox proof → PR package); other frameworks are not yet
-supported end-to-end. It also imports SARIF/Nuclei/ZAP findings and confirms
+**AegisOps is an AI-powered security engineer that finds vulnerabilities, generates fixes, and proves they are fixed.**
+
+That sentence is the whole pitch; the demo below is the proof. Scope
+today, stated plainly: Express-first IDOR/BOLA end-to-end (code map →
+confirmation → root-cause fix → 5-step sandbox proof → PR package),
+plus a declarative profile engine that confirmed BOLA cells on a real
+third-party app (Juice Shop, see benchmarks/juice-shop/RESULTS.md).
+Other frameworks are not yet supported end-to-end. It also imports SARIF/Nuclei/ZAP findings and confirms
 the access-control candidates against a staging target you control, so scanner
 noise is triaged away with evidence instead of argued about. Early,
 benchmarked, and looking for design partners.
@@ -28,7 +32,8 @@ owner re-read → restore), never status-code-only.
 ## 30-second demo
 
 ```bash
-python3 -m aegisops demo
+python3 -m aegisops agent-demo   # agent loop: plan -> investigate -> fix -> prove
+python3 -m aegisops demo         # same loop, plain output
 ```
 ```text
 AegisOps demo — seeded app written by us, loopback only; proves the pipeline, not real-world recall

@@ -857,6 +857,9 @@ def main(argv=None):
             return 2
         from .demo import run_demo
         return 0 if run_demo()["ok"] else 1
+    if argv[:1] == ["agent-demo"]:
+        from .orchestrator import main as agent_demo_main
+        return agent_demo_main(argv[1:])
     if argv[:1] == ["verify"]:
         if len(argv) > 1:
             print("usage: aegisops verify  (claims ledger, no arguments)")
