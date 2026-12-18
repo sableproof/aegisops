@@ -421,6 +421,31 @@ class BystanderTests(unittest.TestCase):
             self.assertNotIn("aegisops-attack-", addr["fullName"])
             self.assertNotIn("aegisops-bystander-", addr["fullName"])
 
+    def test_suspected_reason_codes_are_machine_readable(self):
+        app = FakeApp(weak=True)
+        result = app_profile.run_profile(
+            PROFILE, _ctx(), sandbox=True,
+            transport=self._role_transport(app, block_role="bystander"))
+        basket = self._basket_state(result)
+        self.assertEqual(basket["reason"],
+                         "attacker-only-leak-possible-share")
+        clean = _run(FakeApp(weak=False))
+        self.assertEqual(self._basket_state(clean)["reason"],
+                         "two-nonowners-agree-denied")
+
+    def test_delete_write_cell_refused_order_effects(self):
+        profile = json.loads(json.dumps(PROFILE))
+        profile["cells"] = [{
+            "name": "address-delete", "method": "DELETE",
+            "path": "/api/Addresss/{{address_id}}",
+            "write": {"read_path": "/api/Addresss/{{address_id}}",
+                      "state_path": "data.fullName",
+                      "body": {"fullName": "{{canary}}"}}}] 
+        result = _run(FakeApp(weak=True), profile=profile)
+        cell = result["cells"][0]
+        self.assertEqual(cell["state"], "not-tested")
+        self.assertIn("order effects", cell["evidence"])
+
     def test_bystander_identity_collision_refuses(self):
         app = FakeApp(weak=True)
         seen = []

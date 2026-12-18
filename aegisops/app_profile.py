@@ -15,8 +15,14 @@ and adjudicates confirmed / clean / suspected / not-tested. The two
 non-owners must agree: a leak only the attacker sees may be an
 explicit share/grant to that account, and a denial only the attacker
 gets may be an attacker-specific block — either disagreement is
-suspected, never guessed. Clean therefore means two independent
-non-owners were both denied, not one. Status codes alone never confirm: a read
+suspected, never guessed. Clean therefore means two non-owners
+were both denied, not one. Limits, stated plainly: both non-owners
+come from the same registration flow, so they share the default
+role/tenant — the bystander catches explicit shares and
+attacker-specific blocks, NOT shared-by-default org access; and a
+both-denied clean can be a role/verification gate rather than an
+ownership check. Suspected cells carry a reason code so the recall
+cost of disagreement is measurable, not hidden. Status codes alone never confirm: a read
 needs the owner marker in the attacker response; a write needs the
 attack canary in the owner re-read, with restore verified.
 
@@ -383,6 +389,14 @@ class _Runner:
         if host not in authz.LOOPBACK_HOSTS:
             return "not-tested", (f"write-class cell refused: sandbox "
                                   f"target must be loopback, got {host!r}")
+        if cell["method"].upper() == "DELETE":
+            # A delete cannot be restored between the attacker and
+            # bystander phases, so agreement cannot be measured;
+            # refuse rather than let order effects decide the verdict.
+            return "not-tested", ("DELETE write cell refused: state "
+                                  "cannot be restored between "
+                                  "non-owner phases (order effects "
+                                  "would decide the verdict)")
         write = cell["write"]
         path = _render(cell["path"], self.variables)
         read_path = _render(write["read_path"], self.variables)
@@ -482,7 +496,9 @@ class _Runner:
                 state, why = self.run_write_cell(cell, sandbox)
             else:
                 state, why = self.run_read_cell(cell)
-            runs.append({"state": state, "evidence": evidence.redact_text(why)})
+            runs.append({"state": state,
+                         "reason": _reason_code(state, why),
+                         "evidence": evidence.redact_text(why)})
         states = [r["state"] for r in runs]
         if all(s == "public-exposure" for s in states):
             final = "public-exposure"
@@ -497,9 +513,36 @@ class _Runner:
         return {"name": cell["name"], "method": cell["method"],
                 "path": _render(cell["path"], self.variables),
                 "kind": cell.get("kind", "object"), "state": final,
+                "reason": (runs[0]["reason"]
+                           if len({r["reason"] for r in runs}) == 1
+                           else "repeats-disagree"),
                 "evidence": "; ".join(
                     f"run{i + 1}: {r['evidence']}" for i, r in enumerate(runs)),
                 "runs": runs}
+
+
+def _reason_code(state, why):
+    """Machine-readable adjudication reason (Claude round 9): the
+    suspected bucket must be measurable by cause, not a prose pile."""
+    if state == "confirmed":
+        return "two-nonowners-agree-leak"
+    if state == "clean":
+        return "two-nonowners-agree-denied"
+    if state == "public-exposure":
+        return "anonymous-visible"
+    if state == "not-tested":
+        return "not-tested"
+    if "explicit share" in why:
+        return "attacker-only-leak-possible-share"
+    if "only the" in why and "write changed" in why:
+        return "write-nonowners-disagree"
+    if "disagree" in why:
+        return "nonowners-disagree"
+    if "without owner marker" in why:
+        return "success-no-marker"
+    if "state unchanged" in why:
+        return "success-no-state-change"
+    return "suspected-other"
 
 
 def run_profile(profile, ctx, sandbox=False, transport=None):

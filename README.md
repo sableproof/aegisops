@@ -1,5 +1,9 @@
 # AegisOps
 
+> Hackathon project by sableproof (Express IDOR/BOLA confirmation);
+> not affiliated with the unrelated 227-star project of the same
+> name. Rename decision pending; judge this repo on its evidence.
+
 **AegisOps is an AI-powered security engineer that finds vulnerabilities, generates fixes, and proves they are fixed.**
 
 That sentence is the whole pitch; the demo below is the proof. Scope
@@ -103,14 +107,14 @@ Full methodology and raw hashes: [BENCHMARK.md](BENCHMARK.md),
 | Measurement | Result |
 |---|---|
 | Fixed twin (false-positive proof) | **0 findings** |
-| 50 real sites (passive checks only) | precision 98.23% (333 TP / 6 FP, adjudicated). Recall on real sites is not measurable and is **not claimed** |
+| 50 real sites (passive checks only; hygiene checks, not the BOLA wedge) | precision 98.23% (333 TP / 6 FP, adjudicated). Recall on real sites is not measurable and is **not claimed** |
 | Seeded estate (our own — sanity gate, not evidence) | 62/63 detected (98.4% of our own seeded estate — circular, never a headline) |
-| Held-out static run (30 pre-registered Express repos, Dec 12) | 15 candidates, **6/15 labeled real** (suspected, unconfirmed; candidate review rate 40%, Wilson 95% CI 20–64%), 6 FP, 3 public-by-design; 24/30 repos zero candidates. No recall claim. [benchmarks/held-out/RESULTS.md](benchmarks/held-out/RESULTS.md) |
+| Held-out static run (30 pre-registered Express repos, Dec 12; **spent** — a rule changed after its re-audit, labels are author-only) | 15 candidates, **6/15 labeled real-suspected by the author** (unconfirmed; candidate review rate 40%, Wilson 95% CI 20–64%), 6 FP, 3 public-by-design; 24/30 repos zero candidates. No recall claim. [benchmarks/held-out/RESULTS.md](benchmarks/held-out/RESULTS.md) |
 | Seeded recall (12 zero-candidate repos, Dec 12) | idiom auth names **0/4 surfaced before fix, 3/4 after** (dev set), canonical 4/4; ownership-removal plants 0/12 plantable. Seeded, not real-world recall. [benchmarks/seeded-recall/RESULTS.md](benchmarks/seeded-recall/RESULTS.md) |
 | Suppression re-audit (14 items, post-freeze) | **1/14 false negative found and rule fixed**: user-level role no longer demotes; only admin/internal-only does |
 | Real-repo boot measurement (10 repos, Dec 12) | booted 1/10, authenticated 0/10, 20 candidates, **0 confirmed** — confirmation rate on real apps still unmeasured. [benchmarks/real-repos/RESULTS.md](benchmarks/real-repos/RESULTS.md) |
-| Juice Shop authenticated BOLA (Dec 13, dev set) | **2 confirmed** (basket read, complaint list), 1 public-exposure (recycle, anonymous-visible), 2 clean, 1 suspected, 1 not-tested, of 7 pre-registered cells x2 with owner + attacker-positive controls; expected verdicts committed before first run. First confirmation on a real third-party app; counts, not rates. [benchmarks/juice-shop/RESULTS.md](benchmarks/juice-shop/RESULTS.md) |
-| Weak apps (local, active; self-selected, not held out) | recall 85.5% (236/276), precision 99.6%, 8 intentionally vulnerable apps we did not build — misses ~1 in 7 seeded issues |
+| Juice Shop authenticated BOLA (Dec 13, dev set) | **2 confirmed** (basket read, complaint list), 1 public-exposure (recycle, anonymous-visible), 2 clean, 1 suspected, 1 not-tested, of 7 pre-registered cells (each cell run twice = 14 cell-runs, verdict per cell; counts, never a rate) with owner + attacker-positive controls, produced by the v16.8 two-account engine — the v16.10 bystander rule has not been rerun on it yet; expected verdicts committed before first run (cells chosen by us from Juice Shop's public challenge set, so pre-registration proves no post-hoc cell picking, not blindness). First confirmation on a real third-party app; counts, not rates. [benchmarks/juice-shop/RESULTS.md](benchmarks/juice-shop/RESULTS.md) |
+| Weak apps (local, active; self-selected, not held out; **earlier detector era**, not the current confirmation engine) | recall 85.5% (236/276), precision 99.6%, 8 intentionally vulnerable apps we did not build — misses ~1 in 7 seeded issues. Historical detector number; the confirmation engine's real-repo record is the 0-confirmed row above |
 | Demo estate | 67 findings with OSV data; 63 without (5 OSV advisories close by upgrading packages, shown open, never hidden) |
 
 Independent head-to-head (Dec 12, 2026; losses first, reproducible script

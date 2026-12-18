@@ -23,3 +23,10 @@ class ClaimsLedgerTest(unittest.TestCase):
         statuses = [r[0] for r in result["rows"]]
         self.assertIn("NOT-RERUN", statuses)
         self.assertNotIn("FAIL", statuses)
+
+
+class LedgerDriftTest(unittest.TestCase):
+    def test_every_row_names_producing_code(self):
+        for _claim, scope, _kind, _target in verify.LEDGER:
+            self.assertTrue("produced by" in scope
+                            or "current code" in scope, scope)

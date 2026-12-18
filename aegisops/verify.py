@@ -13,32 +13,35 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # (claim, scope, kind, target)  kind: local-check name | artifact path
 LEDGER = [
     ("Demo loop confirms seeded BOLA, decoys silent, proof 5/5",
-     "our seeded app (pipeline proof, not recall)", "local", "demo"),
+     "our seeded app (pipeline proof, not recall); current code", "local", "demo"),
     ("Write-class BOLA state-verified; clean write silent; live refused",
-     "our seeded lab", "local", "write-lab"),
+     "our seeded lab; current code", "local", "write-lab"),
     ("Demo has no target parameter (cannot point at another host)",
-     "code", "local", "no-target-param"),
+     "code; current code", "local", "no-target-param"),
     ("Held-out static: 15 candidates, 6/15 real suspected, 6 FP, "
      "3 public-by-design, 24/30 silent",
-     "held-out, single reviewer", "artifact",
+     "spent held-out (rule changed after re-audit), author-labeled "
+     "single reviewer; produced by v16.5-era code", "artifact",
      "benchmarks/held-out/RESULTS.md"),
     ("Real-repo boot 1/10, 0 confirmed (confirmation rate unmeasured)",
-     "real repos, losses first", "artifact",
+     "real repos, losses first; produced by v16.2-era code", "artifact",
      "benchmarks/real-repos/RESULTS.md"),
     ("WebGoat unauth 7 found incl. critical actuator/env; "
      "behind-auth missed; Nuclei 0",
-     "third-party app, unauthenticated", "artifact",
+     "third-party app, unauthenticated; produced by Dec 12 code", "artifact",
      "benchmarks/independent/RESULTS.md"),
     ("Seeded recall idiom auth names 3/4 after fix (n=4, dev set — "
-     "not a rate)", "seeded, dev set", "artifact",
+     "not a rate)", "seeded, dev set; produced by v16.7 code", "artifact",
      "benchmarks/seeded-recall/RESULTS.md"),
     ("Juice Shop BOLA: 2 confirmed, 1 public-exposure, 2 clean, "
      "1 suspected, 1 not-tested of 7 cells x2",
-     "third-party app, dev set, counts not rates", "artifact",
+     "third-party app, dev set, counts not rates; produced by "
+     "v16.8 two-account engine, v16.10 bystander rule NOT rerun", "artifact",
      "benchmarks/juice-shop/evidence.json"),
     ("Weak apps recall 85.5% (236/276), precision 99.6% "
      "(self-selected weak apps, not held out)",
-     "self-selected weak apps", "artifact", "BENCHMARK.md"),
+     "self-selected weak apps; produced by earlier detector era, "
+     "not the current confirmation engine", "artifact", "BENCHMARK.md"),
 ]
 
 
@@ -92,6 +95,15 @@ _CHECKS = {"demo": _check_demo, "write-lab": _check_write_lab,
 def run_verify():
     rows, ok = [], True
     for claim, scope, kind, target in LEDGER:
+        # Ledger-drift guard (Claude round 9): every number must say
+        # which code produced it, or verify fails — a stale number
+        # beside a new version must never pass silently.
+        if "produced by" not in scope and "current code" not in scope:
+            ok = False
+            rows.append(("FAIL", claim,
+                         scope + " [missing produced-by version tag]",
+                         "ledger-drift-guard"))
+            continue
         if kind == "local":
             try:
                 result = _CHECKS[target]()

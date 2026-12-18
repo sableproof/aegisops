@@ -1445,7 +1445,7 @@ class McpTests(unittest.TestCase):
                                          {"method": "tools/list", "id": 2})
         names = [t["name"] for t in resp["result"]["tools"]]
         self.assertEqual(names, ["scan_target", "get_findings", "explain_finding",
-                                 "generate_fix", "retest"])
+                                 "generate_fix", "run_agent_demo", "retest"])
         for tool in resp["result"]["tools"]:
             self.assertIn("inputSchema", tool)
 
