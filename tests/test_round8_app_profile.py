@@ -338,11 +338,104 @@ class CookieJarTests(unittest.TestCase):
             PROFILE, _ctx(), sandbox=True, transport=transport)
         self.assertEqual(result["setup_error"], "")
         cookies = set(seen.values())
-        self.assertEqual(len(cookies), 2)  # isolated per role
+        self.assertEqual(len(cookies), 3)  # owner/attacker/bystander isolated
         self.assertTrue(all(c.startswith("token=cookie-for-")
                             for c in cookies))
         blob = json.dumps(result)
         self.assertNotIn("cookie-for-", blob)  # never in evidence
+
+
+class BystanderTests(unittest.TestCase):
+    """Round 9: two unrelated non-owners must agree.
+
+    Attacker-only leak = possible explicit share; bystander-only
+    leak = possible attacker-specific block. Both are suspected,
+    never confirmed/clean on one account's evidence."""
+
+    def _role_transport(self, app, block_role=None, path_part="/rest/basket/"):
+        """Wrap app, 403-ing one named role on matching paths."""
+        tokens = {}  # token -> role, learned at login
+        def transport(method, url, headers, body):
+            auth = (headers or {}).get("Authorization", "")
+            role = tokens.get(auth.replace("Bearer ", ""))
+            if role == block_role and path_part in url:
+                return 403, {}, json.dumps({"error": "forbidden"})
+            status, h, text = app(method, url, headers, body)
+            if url.endswith("/rest/user/login") and status == 200:
+                email = (body or {}).get("email", "")
+                for name in ("owner", "attacker", "bystander"):
+                    if f"-{name}-" in email:
+                        tokens[json.loads(text)["authentication"]
+                               ["token"]] = name
+            return status, h, text
+        return transport
+
+    def _basket_state(self, result):
+        return next(c for c in result["cells"]
+                    if c["name"] == "basket-read")
+
+    def test_attacker_only_leak_is_suspected_not_confirmed(self):
+        app = FakeApp(weak=True)
+        result = app_profile.run_profile(
+            PROFILE, _ctx(), sandbox=True,
+            transport=self._role_transport(app, block_role="bystander"))
+        basket = self._basket_state(result)
+        self.assertEqual(basket["state"], "suspected")
+        self.assertIn("explicit share", basket["evidence"])
+
+    def test_bystander_only_leak_is_suspected_not_clean(self):
+        app = FakeApp(weak=True)
+        result = app_profile.run_profile(
+            PROFILE, _ctx(), sandbox=True,
+            transport=self._role_transport(app, block_role="attacker"))
+        basket = self._basket_state(result)
+        self.assertEqual(basket["state"], "suspected")
+        self.assertIn("disagree", basket["evidence"])
+
+    def test_both_non_owners_leak_confirms_with_evidence(self):
+        result = _run(FakeApp(weak=True))
+        basket = self._basket_state(result)
+        self.assertEqual(basket["state"], "confirmed")
+        self.assertIn("attacker AND bystander", basket["evidence"])
+
+    def test_clean_requires_both_non_owners_denied(self):
+        result = _run(FakeApp(weak=False))
+        basket = self._basket_state(result)
+        self.assertEqual(basket["state"], "clean")
+        self.assertIn("both non-owners", basket["evidence"])
+
+    def test_write_disagreement_is_suspected_and_state_restored(self):
+        app = FakeApp(weak=True)
+        result = app_profile.run_profile(
+            PROFILE, _ctx(), sandbox=True,
+            transport=self._role_transport(
+                app, block_role="bystander", path_part="/api/Addresss/"))
+        write = next(c for c in result["cells"]
+                     if c["name"] == "address-write")
+        # Bystander PUT blocked, attacker PUT changed state: suspected.
+        # (Bystander GET on read_path is also blocked, but owner
+        # re-reads decide state, so adjudication still works.)
+        self.assertEqual(write["state"], "suspected")
+        self.assertIn("disagree", write["evidence"])
+        for addr in app.addresses.values():
+            self.assertNotIn("aegisops-attack-", addr["fullName"])
+            self.assertNotIn("aegisops-bystander-", addr["fullName"])
+
+    def test_bystander_identity_collision_refuses(self):
+        app = FakeApp(weak=True)
+        seen = []
+        def transport(method, url, headers, body):
+            status, h, text = app(method, url, headers, body)
+            if url.endswith("/rest/user/whoami"):
+                seen.append(1)
+                if len(seen) >= 2:  # attacker and bystander same id
+                    return 200, {}, json.dumps({"user": {"id": 7}})
+            return status, h, text
+        result = app_profile.run_profile(
+            PROFILE, _ctx(), sandbox=True, transport=transport)
+        self.assertIn("identity collision", result["setup_error"])
+        self.assertEqual(result["summary"]["confirmed"], 0)
+        self.assertEqual(result["summary"]["clean"], 0)
 
 
 if __name__ == "__main__":

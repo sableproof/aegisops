@@ -88,6 +88,11 @@ estate mode, trust badge — is an extension around that loop, documented in
 
 **"Confirmed"** means: reproduced on a running app you or a user
 supplied, in a sandbox, with an owner control and a state re-read.
+In the profile engine it additionally requires two unrelated
+non-owner accounts (attacker + bystander) to agree — an
+attacker-only leak may be an explicit share, so it is suspected,
+and clean means both non-owners were denied (added Dec 18; the
+Dec 13 Juice Shop counts below predate it and are not retro-claimed).
 Anything else is suspected / clean / not-tested. Full claims ledger:
 `python3 -m aegisops verify` (local checks PASS/FAIL; frozen-artifact
 rows marked NOT-RERUN with hashes).

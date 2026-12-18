@@ -10,8 +10,13 @@ An app profile is data, not code: register/login templates, a token
 JSON path, seed steps that create owner objects and capture ids, and
 pre-registered cells (object reads/writes + isolation controls) with
 marker checks. The engine runs every cell with an owner control and
-an attacker attempt, repeated, and adjudicates confirmed / clean /
-suspected / not-tested. Status codes alone never confirm: a read
+TWO unrelated non-owner accounts (attacker + bystander), repeated,
+and adjudicates confirmed / clean / suspected / not-tested. The two
+non-owners must agree: a leak only the attacker sees may be an
+explicit share/grant to that account, and a denial only the attacker
+gets may be an attacker-specific block — either disagreement is
+suspected, never guessed. Clean therefore means two independent
+non-owners were both denied, not one. Status codes alone never confirm: a read
 needs the owner marker in the attacker response; a write needs the
 attack canary in the owner re-read, with restore verified.
 
@@ -188,7 +193,7 @@ class _Runner:
         self.variables["owner_canary"] = self.variables["canary"]
         self.variables["attacker_canary"] = \
             f"aegisops-attacker-canary-{secrets.token_hex(4)}"
-        for role in ("owner", "attacker"):
+        for role in ("owner", "attacker", "bystander"):
             email = f"aegisops-{role}-{stamp}@example.invalid"
             password = "".join(secrets.choice(
                 string.ascii_letters + string.digits) for _ in range(24))
@@ -236,14 +241,15 @@ class _Runner:
                     return f"{role} whoami -> {status}"
                 for var, path in (whoami.get("capture") or {}).items():
                     self.variables[f"{role}_{var}"] = _json_path(payload, path)
-        owner_id = self.variables.get("owner_user_id")
-        attacker_id = self.variables.get("attacker_user_id")
-        if owner_id is not None and attacker_id is not None \
-                and str(owner_id) == str(attacker_id):
-            return ("identity collision: owner and attacker resolve to "
-                    "the same user id; refusing to adjudicate")
+        ids = {role: self.variables.get(f"{role}_user_id")
+               for role in ("owner", "attacker", "bystander")}
+        known = {role: str(uid) for role, uid in ids.items()
+                 if uid is not None}
+        if len(set(known.values())) != len(known):
+            return ("identity collision: two roles resolve to the same "
+                    f"user id {known}; refusing to adjudicate")
         # Passwords have served their purpose; drop before evidence.
-        for role in ("owner", "attacker"):
+        for role in ("owner", "attacker", "bystander"):
             self.variables.pop(f"{role}_password", None)
         return ""
 
@@ -317,35 +323,57 @@ class _Runner:
             return "not-tested", ("attacker positive control failed; "
                                   "denial would prove nothing: "
                                   + control_why)
-        a_status, a_text, a_payload, _ = self.request(
-            "attacker", cell["method"], path, marker=substring or None)
-        leaked = self._marker_present(cell, a_text, a_payload)
+        def attempt(role):
+            status, text, payload, _ = self.request(
+                role, cell["method"], path, marker=substring or None)
+            return status, self._marker_present(cell, text, payload)
+
+        a_status, leaked = attempt("attacker")
         if a_status in (200, 201) and leaked:
             # Public-by-design guard: if an unauthenticated client also
             # sees the owner marker, this is public exposure, not BOLA.
-            n_status, n_text, n_payload, _ = self.request(
-                "anonymous", cell["method"], path,
-                marker=substring or None)
-            if n_status in (200, 201) and \
-                    self._marker_present(cell, n_text, n_payload):
+            n_status, n_leaked = attempt("anonymous")
+            if n_status in (200, 201) and n_leaked:
                 return "public-exposure", (
                     f"owner control ok; attacker and ANONYMOUS both see "
                     f"owner marker at {path}; public-by-design exposure, "
                     "not BOLA")
-            return "confirmed", (f"owner control ok; attacker "
-                                 f"{cell['method']} {path} -> {a_status} "
-                                 "with owner marker; anonymous blocked "
-                                 f"({n_status})")
+            b_status, b_leaked = attempt("bystander")
+            if b_status in (200, 201) and b_leaked:
+                return "confirmed", (
+                    f"owner control ok; attacker AND bystander (two "
+                    f"unrelated non-owners) {cell['method']} {path} -> "
+                    f"{a_status}/{b_status} with owner marker; "
+                    f"anonymous blocked ({n_status})")
+            return "suspected", (
+                f"attacker sees owner marker at {path} but bystander "
+                f"does not (-> {b_status}); possible explicit share/"
+                "grant to the attacker account; adjudicate, not BOLA "
+                "on this evidence")
+        b_status, b_leaked = attempt("bystander")
+        if b_status in (200, 201) and b_leaked:
+            return "suspected", (
+                f"bystander sees owner marker at {path} but attacker "
+                f"does not (-> {a_status}); non-owners disagree "
+                "(attacker-specific block or flake); adjudicate")
         clean_statuses = {401, 403, 404} | set(cell.get("clean_statuses") or [])
-        if a_status in clean_statuses or (a_status in (200, 201)
-                                           and not leaked
-                                           and cell.get("kind") == "isolation"):
-            return "clean", (f"owner control ok; attacker -> {a_status}, "
-                             "owner marker absent")
-        if a_status in (200, 201):
-            return "suspected", ("attacker got success but owner marker "
-                                 "absent; needs manual adjudication")
-        return "not-tested", f"unexpected attacker status {a_status}"
+        def denied(status, leaked_flag):
+            return status in clean_statuses or (
+                status in (200, 201) and not leaked_flag
+                and cell.get("kind") == "isolation")
+        if denied(a_status, leaked) and denied(b_status, b_leaked):
+            return "clean", (
+                f"owner control ok; attacker -> {a_status} and "
+                f"bystander -> {b_status}, owner marker absent for "
+                "both non-owners")
+        if a_status in (200, 201) or b_status in (200, 201):
+            return "suspected", (
+                f"non-owner success without owner marker (attacker "
+                f"-> {a_status}, bystander -> {b_status}); needs "
+                "manual adjudication")
+        return "not-tested", (
+            f"unexpected non-owner status (attacker -> {a_status}, "
+            f"bystander -> {b_status})")
 
     def run_write_cell(self, cell, sandbox):
         if not sandbox:
@@ -388,25 +416,51 @@ class _Runner:
             return "not-tested", (f"control write -> {c_status}, state "
                                   f"verified={after_control == owner_canary}")
         write_as("owner", original)
-        a_status = write_as("attacker", attack_canary)
-        _s, after_attack = owner_state()
-        changed = after_attack == attack_canary
+        bystander_canary = f"aegisops-bystander-{stamp}"
+
+        def non_owner_attempt(role, canary):
+            status = write_as(role, canary)
+            _s, after = owner_state()
+            changed = after == canary
+            write_as("owner", original)  # restore before next attempt
+            return status, changed
+
+        a_status, a_changed = non_owner_attempt("attacker", attack_canary)
+        b_status, b_changed = non_owner_attempt(
+            "bystander", bystander_canary)
         r_status = write_as("owner", original)
         _s, after_restore = owner_state()
         restored = after_restore == original
         restore_note = (f"restore -> {r_status} "
                         f"({'verified' if restored else 'FAILED: state DIRTY, reset sandbox'})")
-        if changed:
-            return "confirmed", (f"owner control write verified; attacker "
-                                 f"{cell['method']} {path} -> {a_status}, "
-                                 f"attack canary in owner re-read; {restore_note}")
-        if a_status in {401, 403, 404} | set(cell.get("clean_statuses") or []):
-            return "clean", (f"owner control write verified; attacker "
-                             f"-> {a_status}, state unchanged; {restore_note}")
-        if a_status in (200, 201, 204):
-            return "suspected", ("attacker success status but state "
-                                 f"unchanged; adjudicate; {restore_note}")
-        return "not-tested", f"unexpected attacker status {a_status}; {restore_note}"
+        if a_changed and b_changed:
+            return "confirmed", (
+                f"owner control write verified; attacker AND bystander "
+                f"(two unrelated non-owners) {cell['method']} {path} "
+                f"-> {a_status}/{b_status}, each canary in owner "
+                f"re-read; {restore_note}")
+        if a_changed != b_changed:
+            who = "attacker" if a_changed else "bystander"
+            return "suspected", (
+                f"only the {who} write changed owner state at {path} "
+                f"(attacker -> {a_status} changed={a_changed}, "
+                f"bystander -> {b_status} changed={b_changed}); "
+                "non-owners disagree — possible explicit grant or "
+                f"account-specific block; adjudicate; {restore_note}")
+        denied = {401, 403, 404} | set(cell.get("clean_statuses") or [])
+        if a_status in denied and b_status in denied:
+            return "clean", (
+                f"owner control write verified; attacker -> {a_status} "
+                f"and bystander -> {b_status}, state unchanged for "
+                f"both non-owners; {restore_note}")
+        if a_status in (200, 201, 204) or b_status in (200, 201, 204):
+            return "suspected", (
+                f"non-owner success status but state unchanged "
+                f"(attacker -> {a_status}, bystander -> {b_status}); "
+                f"adjudicate; {restore_note}")
+        return "not-tested", (
+            f"unexpected non-owner status (attacker -> {a_status}, "
+            f"bystander -> {b_status}); {restore_note}")
 
     def run_cell(self, cell, sandbox, seed_errors):
         needed = _missing_vars(

@@ -1,5 +1,26 @@
 # Changelog
 
+## v16.10.0 (Dec 18, 2026) — bystander third account (round 9)
+
+- Profile confirmation engine now registers THREE accounts (owner,
+  attacker, bystander) and requires the two unrelated non-owners to
+  agree before any read/write cell reads confirmed or clean.
+  Attacker-only leak = suspected (possible explicit share/grant);
+  bystander-only leak = suspected (possible attacker-specific
+  block); clean = both non-owners denied. Identity-collision check
+  covers all role pairs; per-role cookie jars isolated x3.
+- Why: a single attacker account cannot distinguish BOLA from a
+  legitimate share to that account — the classic false-confirmation
+  shape on real apps with collaboration features. Backlog item 2
+  (engine hardening) first item, ahead of the Dec 19 freeze.
+- 6 new tests (read/write disagreement both directions, both-agree
+  confirmed/clean evidence, bystander identity collision, state
+  restored after write disagreement). No benchmark number changes:
+  Dec 13 Juice Shop counts were produced by the two-account engine
+  and are not retro-claimed under the stricter rule; legs B/C of
+  the three-build matrix remain NOT RUN (Mac unreachable Dec 18,
+  VM file quota) and will be the first bystander-rule real-app run.
+
 ## v16.9.0 (Dec 16, 2026) — agent orchestration layer (Dec 14 five-point plan, point 1)
 
 - `aegisops/orchestrator.py` + `python3 -m aegisops agent-demo [--json]`:

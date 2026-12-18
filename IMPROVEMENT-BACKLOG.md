@@ -12,8 +12,9 @@ Next, biggest lever first:
    Dec 16 blocked by VM file quota (~6.4k headroom vs ~10k lean
    tree) + Mac unreachable. Run on Mac / recovered quota, then
    matrix.py --check. Generated fix on basket cell only if green.
-2. Engine hardening leftovers: bystander third account for write
-   cells, fresh nonce per repeat for seeded markers, redirect-hop
+2. Engine hardening leftovers: bystander third account DONE
+   Dec 18 (v16.10.0, read+write agreement rule); fresh nonce per
+   repeat for seeded markers, redirect-hop
    re-check, profile authoring cost measured (lines/minutes) and
    OpenAPI/route-map derivation feasibility stated honestly.
 3. README judge-path trim (Claude round 8): demote 50-real-sites
